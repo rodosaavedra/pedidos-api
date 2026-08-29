@@ -17,6 +17,8 @@ class Categoria extends Model
         'descripcion',
         'imagen',
         'activo',
+        'Pos_id',
+
     ];
 
     protected $casts = [

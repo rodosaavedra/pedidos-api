@@ -72,7 +72,6 @@ class InventarioAdminController extends Controller
         ]);
     }
 
-
     /**
      * Mostrar un inventario específico.
      */
@@ -98,7 +97,6 @@ class InventarioAdminController extends Controller
             'data' => $inventario,
         ]);
     }
-
 
     /**
      * Buscar productos para INGRESOS.
@@ -149,7 +147,6 @@ class InventarioAdminController extends Controller
             'data' => $productos,
         ]);
     }
-
 
     /**
      * Buscar inventarios para EGRESOS.
@@ -231,8 +228,6 @@ class InventarioAdminController extends Controller
             'data' => $inventarios,
         ]);
     }
-
-
     /**
      * Registrar un INGRESO.
      */
@@ -454,7 +449,6 @@ class InventarioAdminController extends Controller
         });
     }
 
-
     /**
      * Registrar un EGRESO.
      */
@@ -675,7 +669,6 @@ class InventarioAdminController extends Controller
         });
     }
 
-
     /**
      * Mostrar una nota Kardex.
      */
@@ -703,7 +696,6 @@ class InventarioAdminController extends Controller
             'data' => $kardex,
         ]);
     }
-
 
     /**
      * Anular un movimiento Kardex.
@@ -846,7 +838,6 @@ class InventarioAdminController extends Controller
             ]);
         });
     }
-
 
     /**
      * Obtener el siguiente número de Kardex.

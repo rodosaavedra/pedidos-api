@@ -102,40 +102,59 @@ Route::middleware('auth:sanctum')
     
         Route::prefix('pedidos')->group(function () {
 
+            // LISTADO DE PEDIDOS
             Route::get('/', [
                 PedidoAdminController::class,
                 'index'
             ]);
 
+            // RESERVAS AGRUPABLES PARA COTIZACIÓN
+            Route::get('/reservas', [
+                PedidoAdminController::class,
+                'indexReserva'
+            ])->name('admin.pedidos.reservas');
+
+            // DISPONIBILIDAD
             Route::get('/{id}/disponibilidad', [
                 PedidoAdminController::class,
                 'disponibilidad'
-            ]);
+            ])->whereNumber('id');
 
+            // CONFIRMAR
             Route::post('/{id}/confirmar', [
                 PedidoAdminController::class,
                 'confirmar'
-            ]);
+            ])->whereNumber('id');
 
+            // CANCELAR
             Route::post('/{id}/cancelar', [
                 PedidoAdminController::class,
                 'cancelar'
-            ]);
+            ])->whereNumber('id');
 
+            // ENTREGAR
             Route::post('/{id}/entregar', [
                 PedidoAdminController::class,
                 'entregar'
-            ]);
+            ])->whereNumber('id');
 
+            // ESTADO
             Route::patch('/{pedido}/estado', [
                 PedidoAdminController::class,
                 'actualizarEstado'
-            ]);
+            ])->whereNumber('pedido');
 
+            // COTIZACIÓN
+            Route::post('/{id}/generar-cotizacion', [
+                PedidoAdminController::class,
+                'generarCotizacion'
+            ])->whereNumber('id');
+
+            // DETALLE DEL PEDIDO
             Route::get('/{pedido}', [
                 PedidoAdminController::class,
                 'show'
-            ]);
+            ])->whereNumber('pedido');
         });
         // ---------------------------------------------
         // PRODUCTOS
@@ -193,6 +212,81 @@ Route::middleware('auth:sanctum')
             'vendedores',
             VendedorAdminController::class
         );
+
+
+        Route::prefix('pos')->group(function () {
+
+            Route::post(
+                '/sync',
+                [PosSyncController::class, 'sync']
+            );
+
+            Route::post(
+                '/sync/productos',
+                [PosSyncController::class, 'productos']
+            );
+
+            Route::post(
+                '/sync/inventario',
+                [PosSyncController::class, 'inventario']
+            );
+
+            Route::post(
+                '/sync/categorias',
+                [PosSyncController::class, 'categorias']
+            );
+
+            Route::post(
+                '/sync/proveedores',
+                [PosSyncController::class, 'proveedores']
+            );
+
+            Route::get(
+                '/sync/estado',
+                [PosSyncController::class, 'estado']
+            );
+
+           
+
+        });  
+
+        /*
+    |--------------------------------------------------------------------------
+    | COTIZACIÓN
+    |--------------------------------------------------------------------------
+    */
+
+    Route::post(
+        '/pedidos/{id}/cotizacion',
+        [PosCotizaController::class, 'generar']
+    );
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | VENTA DIFERIDA
+    |--------------------------------------------------------------------------
+    */
+
+    Route::post(
+        '/pedidos/{id}/venta',
+        [PosVentaController::class, 'generar']
+    );
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | ENTREGA
+    |--------------------------------------------------------------------------
+    */
+
+    Route::post(
+        '/ventas/{ventaId}/entrega',
+        [PosEntregaController::class, 'entregar']
+    );
+
+
+
 
     });
 
@@ -262,24 +356,5 @@ Route::middleware('auth:sanctum')
                 [PosVendedorController::class, 'show']
             );
 
-
-            // ---------------------------------------------
-            // SINCRONIZACIÓN
-            // ---------------------------------------------
-
-            Route::post(
-                '/sync/productos',
-                [PosSyncController::class, 'productos']
-            );
-
-            Route::post(
-                '/sync/inventario',
-                [PosSyncController::class, 'inventario']
-            );
-
-            Route::post(
-                '/sync',
-                [PosSyncController::class, 'sync']
-            );
     });  
     

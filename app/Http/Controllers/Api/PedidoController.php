@@ -139,7 +139,7 @@ class PedidoController extends Controller
                 $detalles[] = [
 
                     'producto_id' =>
-                        $producto->id,
+                        $producto->Pos_id,
 
                     'codigo_producto' =>
                         $producto->codigo,

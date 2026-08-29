@@ -61,7 +61,7 @@ return [
                 PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
-        'vargas' => [
+        'Pos' => [
             'driver' => 'mysql',
             'host' => env('DB_VARGAS_HOST', '127.0.0.1'),
             'port' => env('DB_VARGAS_PORT', '3306'),

@@ -84,8 +84,48 @@ class PedidoAdminController extends Controller
             'data' => $pedidos,
         ]);
     }
+    /*****index reservas de productos por almacen*****/
+    public function indexReserva(Request $request)
+    {
+        $query = PedidoReserva::with([
+            'pedido',
+            'producto',
+            'almacen',
+            'local',
+            'vendedor',
+        ])
+        ->where('estado', 'activa');
 
+        if ($request->filled('q')) {
 
+            $q = trim($request->q);
+
+            $query->whereHas('pedido', function ($query) use ($q) {
+
+                $query->where('id', $q)
+                    ->orWhere(
+                        'nombre_cliente',
+                        'like',
+                        "%{$q}%"
+                    )
+                    ->orWhere(
+                        'celular_whatsapp',
+                        'like',
+                        "%{$q}%"
+                    );
+            });
+        }
+
+        $reservas = $query
+            ->orderByDesc('pedido_id')
+            ->orderBy('almacen_id')
+            ->paginate(20);
+
+        return response()->json([
+            'success' => true,
+            'data' => $reservas,
+        ]);
+    }
     /*
     |--------------------------------------------------------------------------
     | MOSTRAR PEDIDO

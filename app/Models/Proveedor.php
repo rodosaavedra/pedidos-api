@@ -13,12 +13,13 @@ class Proveedor extends Model
     protected $table = 'proveedores';
 
     protected $fillable = [
+        'Pos_id',
         'nombre',
         'contacto',
         'telefono',
         'email',
         'direccion',
-        'activo',
+        'activo',        
     ];
 
     protected $casts = [

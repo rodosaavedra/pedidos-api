@@ -30,26 +30,41 @@ class PedidoReserva extends Model
 
     public function pedido(): BelongsTo
     {
-        return $this->belongsTo(Pedido::class, 'pedido_id');
+        return $this->belongsTo(
+            Pedido::class,
+            'pedido_id'
+        );
     }
 
     public function producto(): BelongsTo
     {
-        return $this->belongsTo(Producto::class, 'producto_id');
+        return $this->belongsTo(
+            Producto::class,
+            'producto_id'
+        );
     }
 
     public function almacen(): BelongsTo
     {
-        return $this->belongsTo(Almacen::class, 'almacen_id');
+        return $this->belongsTo(
+            Almacen::class,
+            'almacen_id'
+        );
     }
 
     public function local(): BelongsTo
     {
-        return $this->belongsTo(Local::class, 'local_id');
+        return $this->belongsTo(
+            Local::class,
+            'local_id'
+        );
     }
 
     public function vendedor(): BelongsTo
     {
-        return $this->belongsTo(Vendedor::class, 'vendedor_id');
+        return $this->belongsTo(
+            Vendedor::class,
+            'vendedor_id'
+        );
     }
 }

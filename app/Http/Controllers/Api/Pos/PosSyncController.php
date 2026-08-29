@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Api\Pos;
 use App\Http\Controllers\Controller;
 use App\Models\Pos\ProductoPos;
 use App\Models\Pos\InventarioPos;
+use App\Models\PosSyncLog;
+use App\Models\Categoria;
+use App\Models\Proveedor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
 use Throwable;
@@ -14,7 +17,7 @@ class PosSyncController extends Controller
     /**
      * Sincronización general.
      */
-    public function sync(): JsonResponse
+  /*  public function sync(): JsonResponse
     {
         try {
 
@@ -37,9 +40,83 @@ class PosSyncController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
+    }*/
+
+public function sync(): JsonResponse
+{
+    $inicio = now();
+
+    try {
+
+        $productos = $this->sincronizarProductosInterno();
+
+        $inventario = $this->sincronizarInventarioInterno();
+
+        PosSyncLog::create([
+            'tipo' => 'general',
+            'fecha_inicio' => $inicio,
+            'fecha_fin' => now(),
+
+            'creados' =>
+                ($productos['creados'] ?? 0)
+                +
+                ($inventario['creados'] ?? 0),
+
+            'actualizados' =>
+                ($productos['actualizados'] ?? 0)
+                +
+                ($inventario['actualizados'] ?? 0),
+
+            'omitidos' =>
+                ($productos['omitidos'] ?? 0)
+                +
+                ($inventario['omitidos_producto'] ?? 0)
+                +
+                ($inventario['omitidos_almacen'] ?? 0),
+
+            'errores' => 0,
+
+            'mensaje' =>
+                'Sincronización completada correctamente',
+        ]);
+
+        return response()->json([
+            'ok' => true,
+            'mensaje' => 'Sincronización completada correctamente',
+            'productos' => $productos,
+            'inventario' => $inventario,
+            'fecha' => now(),
+        ]);
+
+    } catch (\Throwable $e) {
+
+        PosSyncLog::create([
+            'tipo' => 'general',
+            'fecha_inicio' => $inicio,
+            'fecha_fin' => now(),
+            'errores' => 1,
+            'mensaje' => $e->getMessage(),
+        ]);
+
+        return response()->json([
+            'ok' => false,
+            'mensaje' => 'Error durante la sincronización',
+            'error' => $e->getMessage(),
+        ], 500);
     }
+}
 
+public function estado(): JsonResponse
+{
+    $ultima = PosSyncLog::query()
+        ->orderByDesc('id')
+        ->first();
 
+    return response()->json([
+        'ok' => true,
+        'data' => $ultima,
+    ]);
+}
     /**
      * Sincronizar únicamente productos.
      */
@@ -133,11 +210,15 @@ class PosSyncController extends Controller
 
                         'codigo' => $productoPos->codigo,
 
-                        'nombre' => $productoPos->descripcion,
+                        'categoria_id' => $productoPos->id_categoria,
+
+                        'proveedor_id' => $productoPos->id_proveedor,
 
                         'descripcion' => $productoPos->descripcion,
 
-                        'estado' => (int) $productoPos->estado,
+                         'precio' => $productoPos->precio_venta,
+
+                        'activo' => (int) $productoPos->estado,
 
                         'updated_at' => now(),
                     ];
@@ -257,6 +338,7 @@ class PosSyncController extends Controller
 
                         DB::table('inventarios')
                             ->insert([
+                                'Pos_id' => $item->id,
                                 'producto_id' => $producto->id,
                                 'almacen_id' => $almacen->id,
 
@@ -283,4 +365,265 @@ class PosSyncController extends Controller
             'actualizados' => $actualizados,
         ];
     }
+
+    public function categorias()
+    {
+        try {
+
+            /*
+            |--------------------------------------------------------------------------
+            | LEER CATEGORÍAS DESDE LA BD POS
+            |--------------------------------------------------------------------------
+            */
+
+            $categoriasPos = DB::connection('Pos')
+                ->table('categorias')
+                ->get();
+
+
+            $insertadas = 0;
+            $actualizadas = 0;
+
+
+            /*
+            |--------------------------------------------------------------------------
+            | SINCRONIZAR HACIA pedidos_db
+            |--------------------------------------------------------------------------
+            */
+
+            foreach ($categoriasPos as $categoriaPos) {
+
+                /*
+                |--------------------------------------------------------------------------
+                | BUSCAR POR ID DEL POS
+                |--------------------------------------------------------------------------
+                */
+
+                $categoriaLocal = Categoria::where(
+                    'Pos_id',
+                    $categoriaPos->id
+                )->first();
+
+
+                /*
+                |--------------------------------------------------------------------------
+                | DATOS A GUARDAR
+                |--------------------------------------------------------------------------
+                */
+
+                $datos = [
+
+                    'Pos_id' =>
+                        $categoriaPos->id,
+
+                    'nombre' =>
+                        $categoriaPos->categoria,
+
+                    'descripcion' =>
+                        $categoriaPos->categoria,
+
+                    'activo' => 1,
+
+                ];
+
+
+                /*
+                |--------------------------------------------------------------------------
+                | INSERTAR
+                |--------------------------------------------------------------------------
+                */
+
+                if (!$categoriaLocal) {
+
+                    Categoria::create($datos);
+
+                    $insertadas++;
+
+                }
+
+                /*
+                |--------------------------------------------------------------------------
+                | ACTUALIZAR
+                |--------------------------------------------------------------------------
+                */
+
+                else {
+
+                    $categoriaLocal->update($datos);
+
+                    $actualizadas++;
+
+                }
+            }
+
+
+            /*
+            |--------------------------------------------------------------------------
+            | RESPUESTA
+            |--------------------------------------------------------------------------
+            */
+
+            return response()->json([
+
+                'ok' => true,
+
+                'mensaje' =>
+                    'Categorías sincronizadas correctamente.',
+
+                'total_pos' =>
+                    $categoriasPos->count(),
+
+                'insertadas' =>
+                    $insertadas,
+
+                'actualizadas' =>
+                    $actualizadas,
+
+            ]);
+
+        } catch (\Throwable $e) {
+
+            return response()->json([
+
+                'ok' => false,
+
+                'mensaje' =>
+                    'Error durante la sincronización de categorías.',
+
+                'error' =>
+                    $e->getMessage(),
+
+            ], 500);
+        }
+    }
+
+    public function proveedores()
+    {
+        try {
+
+            /*
+            |--------------------------------------------------------------------------
+            | LEER PROVEEDORES DESDE LA BD POS
+            |--------------------------------------------------------------------------
+            */
+
+            $proveedoresPos = DB::connection('Pos')
+                ->table('proveedores')
+                ->get();
+
+
+            $insertados = 0;
+            $actualizados = 0;
+
+
+            /*
+            |--------------------------------------------------------------------------
+            | SINCRONIZAR HACIA pedidos_db
+            |--------------------------------------------------------------------------
+            */
+
+            foreach ($proveedoresPos as $proveedorPos) {
+
+                /*
+                |--------------------------------------------------------------------------
+                | BUSCAR POR ID DEL POS
+                |--------------------------------------------------------------------------
+                */
+
+                $proveedorLocal = Proveedor::where(
+                    'Pos_id',
+                    $proveedorPos->id
+                )->first();
+
+
+                /*
+                |--------------------------------------------------------------------------
+                | DATOS DEL PROVEEDOR
+                |--------------------------------------------------------------------------
+                */
+
+                $datos = [
+
+                    'Pos_id' =>
+                        $proveedorPos->id,
+
+                    'nombre' =>
+                        $proveedorPos->nombre,
+
+                    'activo' => 1,
+
+                ];
+
+
+                /*
+                |--------------------------------------------------------------------------
+                | INSERTAR
+                |--------------------------------------------------------------------------
+                */
+
+                if (!$proveedorLocal) {
+
+                    Proveedor::create($datos);
+
+                    $insertados++;
+
+                }
+
+
+                /*
+                |--------------------------------------------------------------------------
+                | ACTUALIZAR
+                |--------------------------------------------------------------------------
+                */
+
+                else {
+
+                    $proveedorLocal->update($datos);
+
+                    $actualizados++;
+
+                }
+            }
+
+
+            /*
+            |--------------------------------------------------------------------------
+            | RESPUESTA
+            |--------------------------------------------------------------------------
+            */
+
+            return response()->json([
+
+                'ok' => true,
+
+                'mensaje' =>
+                    'Proveedores sincronizados correctamente.',
+
+                'total_pos' =>
+                    $proveedoresPos->count(),
+
+                'insertados' =>
+                    $insertados,
+
+                'actualizados' =>
+                    $actualizados,
+
+            ]);
+
+        } catch (\Throwable $e) {
+
+            return response()->json([
+
+                'ok' => false,
+
+                'mensaje' =>
+                    'Error durante la sincronización de proveedores.',
+
+                'error' =>
+                    $e->getMessage(),
+
+            ], 500);
+        }
+    }
+
 }
