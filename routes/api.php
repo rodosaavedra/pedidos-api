@@ -12,6 +12,11 @@ use App\Http\Controllers\Api\Admin\KardexAdminController;
 use App\Http\Controllers\Api\Admin\AlmacenAdminController;
 use App\Http\Controllers\Api\Admin\LocalAdminController;
 use App\Http\Controllers\Api\Admin\VendedorAdminController;
+use App\Http\Controllers\Api\Admin\CategoriaAdminController;
+use App\Http\Controllers\Api\Admin\ProveedorAdminController;
+use App\Http\Controllers\Api\Admin\MarcaAdminController;
+use App\Http\Controllers\Api\Admin\VentaAdminController;
+use App\Http\Controllers\Api\Admin\CompraAdminController;
 
 use App\Http\Controllers\Api\PosConexionController;
 use App\Http\Controllers\Api\PosCatalogoController;
@@ -165,7 +170,6 @@ Route::middleware('auth:sanctum')
             ProductoAdminController::class
         );
 
-
         // ---------------------------------------------
         // INVENTARIOS
         // ---------------------------------------------
@@ -180,8 +184,6 @@ Route::middleware('auth:sanctum')
             Route::post('/kardex/{id}/anular', [InventarioAdminController::class, 'anular']);
             Route::get('/{id}', [InventarioAdminController::class, 'show']);
         });
-
-         
         
         // ---------------------------------------------
         // KARDEX
@@ -212,7 +214,6 @@ Route::middleware('auth:sanctum')
             'vendedores',
             VendedorAdminController::class
         );
-
 
         Route::prefix('pos')->group(function () {
 
@@ -245,57 +246,86 @@ Route::middleware('auth:sanctum')
                 '/sync/estado',
                 [PosSyncController::class, 'estado']
             );
-
-           
-
+   
         });  
 
         /*
-    |--------------------------------------------------------------------------
-    | COTIZACIÓN
-    |--------------------------------------------------------------------------
-    */
+        |--------------------------------------------------------------------------
+        | COTIZACIÓN
+        |--------------------------------------------------------------------------
+        */
+        Route::post(
+            '/pedidos/{id}/cotizacion',
+            [PosCotizaController::class, 'generar']
+        );
+        /*
+        |--------------------------------------------------------------------------
+        | VENTA DIFERIDA
+        |--------------------------------------------------------------------------
+        */
+        Route::post(
+            '/pedidos/{id}/venta',
+            [PosVentaController::class, 'generar']
+        );
+        /*
+        |--------------------------------------------------------------------------
+        | ENTREGA
+        |--------------------------------------------------------------------------
+        */
+        Route::post(
+            '/ventas/{ventaId}/entrega',
+            [PosEntregaController::class, 'entregar']
+        );
 
-    Route::post(
-        '/pedidos/{id}/cotizacion',
-        [PosCotizaController::class, 'generar']
-    );
+        Route::prefix('admin')->group(function () {
+            Route::get('productos/buscar', [ProductoAdminController::class, 'buscar']);
+            Route::patch('productos/{id}/cambiar-estado', [ProductoAdminController::class, 'cambiarEstado']);
 
+            Route::apiResource('productos', ProductoAdminController::class)
+                ->except(['destroy']);
+        });
 
-    /*
-    |--------------------------------------------------------------------------
-    | VENTA DIFERIDA
-    |--------------------------------------------------------------------------
-    */
+        Route::prefix('admin/categorias')->group(function () {
+            Route::get('/', [CategoriaAdminController::class, 'index']);
+            Route::post('/', [CategoriaAdminController::class, 'store']);
+            Route::get('/{id}', [CategoriaAdminController::class, 'show']);
+            Route::put('/{id}', [CategoriaAdminController::class, 'update']);
+            Route::patch('/{id}/cambiar-estado', [CategoriaAdminController::class, 'cambiarEstado']);
+        });
 
-    Route::post(
-        '/pedidos/{id}/venta',
-        [PosVentaController::class, 'generar']
-    );
+        Route::prefix('admin/proveedores')->group(function () {
+            Route::get('/', [ProveedorAdminController::class, 'index']);
+            Route::post('/', [ProveedorAdminController::class, 'store']);
+            Route::get('/{id}', [ProveedorAdminController::class, 'show']);
+            Route::put('/{id}', [ProveedorAdminController::class, 'update']);
+            Route::patch('/{id}/cambiar-estado', [ProveedorAdminController::class, 'cambiarEstado']);
+        });
 
+        Route::prefix('admin/marcas')->group(function () {
+            Route::get('/', [MarcaAdminController::class, 'index']);
+            Route::post('/', [MarcaAdminController::class, 'store']);
+            Route::get('/{id}', [MarcaAdminController::class, 'show']);
+            Route::put('/{id}', [MarcaAdminController::class, 'update']);
+            Route::patch('/{id}/cambiar-estado', [MarcaAdminController::class, 'cambiarEstado']);
+        });
 
-    /*
-    |--------------------------------------------------------------------------
-    | ENTREGA
-    |--------------------------------------------------------------------------
-    */
+        Route::prefix('admin')->group(function () {
+            Route::apiResource('compras', CompraAdminController::class)
+                ->only(['index', 'show', 'store']);
+        });
 
-    Route::post(
-        '/ventas/{ventaId}/entrega',
-        [PosEntregaController::class, 'entregar']
-    );
-
-
-
-
+        Route::prefix('admin')->group(function () {
+            Route::apiResource('ventas', VentaAdminController::class)
+                ->only(['index', 'show', 'store']);
+        });
     });
 
 
-        // =====================================================
-        // DB_Pos
-        // =====================================================
+    // =====================================================
+    // DB_Pos
+    // =====================================================
 
-        Route::prefix('Pos')->group(function () {
+    Route::prefix('Pos')->group(function () {
 
             // ---------------------------------------------
             // PRODUCTOS
@@ -354,7 +384,7 @@ Route::middleware('auth:sanctum')
             Route::get(
                 '/vendedores/{id}',
                 [PosVendedorController::class, 'show']
-            );
+            );        
 
     });  
     

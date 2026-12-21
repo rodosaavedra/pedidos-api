@@ -21,10 +21,11 @@ class KardexCab extends Model
         'fecha',
         'tipo_transaccion',
         'id_usuario',
+        'nro_documento',      // ← nuevo
         'observacion',
         'activo',
         'fecha_anulacion',
-        'id_usuario_anulacion',
+        'usuario_anulacion',
         'motivo_anulacion',
     ];
 

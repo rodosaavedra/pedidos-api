@@ -56,7 +56,7 @@ class ProductoAdminController extends Controller
         $productos = $query
             ->orderBy('descripcion')
             ->paginate(
-                $request->integer('per_page', 20)
+                $request->integer('per_page', 100)
             );
 
         return response()->json([
@@ -98,7 +98,7 @@ class ProductoAdminController extends Controller
                 );
         })
         ->orderBy('descripcion')
-        ->limit(30)
+        ->limit(100)
         ->get();
 
         return response()->json([
@@ -245,6 +245,12 @@ class ProductoAdminController extends Controller
                 'required',
                 'numeric',
                 'gte:0',
+            ],
+
+            'stock' => [
+                'nullable',
+                'integer',
+                'min:0',
             ],
 
             'activo' => [

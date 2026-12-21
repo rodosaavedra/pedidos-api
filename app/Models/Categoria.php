@@ -10,7 +10,7 @@ class Categoria extends Model
 {
     use HasFactory;
 
-    protected $table = 'categoria';
+    protected $table = 'categorias';
 
     protected $fillable = [
         'nombre',
