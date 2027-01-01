@@ -3,47 +3,77 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Marca;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class MarcaAdminController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Marca::with('proveedor');
+        $query = DB::table('marcas')
+            ->leftJoin(
+                'proveedores',
+                'proveedores.id',
+                '=',
+                'marcas.proveedor_id'
+            )
+            ->select(
+                'marcas.*',
+                'proveedores.nombre as proveedor_nombre'
+            );
 
         if ($request->filled('buscar')) {
-            $buscar = trim($request->buscar);
+            $buscar = trim($request->input('buscar'));
 
-            $query->where('nombre', 'LIKE', "%{$buscar}%");
+            $query->where(function ($q) use ($buscar) {
+                $q->where('marcas.nombre', 'like', "%{$buscar}%")
+                    ->orWhere('proveedores.nombre', 'like', "%{$buscar}%");
+            });
         }
 
         if ($request->filled('proveedor_id')) {
-            $query->where('proveedor_id', $request->proveedor_id);
-        }
-
-        if ($request->filled('activo')) {
             $query->where(
-                'activo',
-                filter_var($request->activo, FILTER_VALIDATE_BOOLEAN)
+                'marcas.proveedor_id',
+                $request->integer('proveedor_id')
             );
         }
 
-        $marcas = $query
-            ->orderBy('nombre')
-            ->paginate($request->integer('per_page', 100));
+        if ($request->has('activo') && $request->input('activo') !== '') {
+            $query->where(
+                'marcas.activo',
+                $request->boolean('activo')
+            );
+        }
+
+        $data = $query
+            ->orderBy('marcas.nombre')
+            ->paginate(
+                min(max($request->integer('per_page', 100), 1), 200)
+            );
 
         return response()->json([
             'success' => true,
-            'data' => $marcas,
+            'data' => $data,
         ]);
     }
 
-
     public function show(int $id): JsonResponse
     {
-        $marca = Marca::with('proveedor')->find($id);
+        $marca = DB::table('marcas')
+            ->leftJoin(
+                'proveedores',
+                'proveedores.id',
+                '=',
+                'marcas.proveedor_id'
+            )
+            ->select(
+                'marcas.*',
+                'proveedores.nombre as proveedor_nombre'
+            )
+            ->where('marcas.id', $id)
+            ->first();
 
         if (!$marca) {
             return response()->json([
@@ -58,9 +88,12 @@ class MarcaAdminController extends Controller
         ]);
     }
 
-
     public function store(Request $request): JsonResponse
     {
+        $request->merge([
+            'nombre' => trim((string) $request->input('nombre', '')),
+        ]);
+
         $datos = $request->validate([
             'nombre' => [
                 'required',
@@ -68,33 +101,44 @@ class MarcaAdminController extends Controller
                 'max:100',
                 'unique:marcas,nombre',
             ],
-
             'proveedor_id' => [
                 'required',
                 'integer',
                 'exists:proveedores,id',
             ],
-
             'imagen' => [
                 'nullable',
                 'string',
                 'max:255',
             ],
-
             'activo' => [
-                'nullable',
+                'sometimes',
                 'boolean',
             ],
         ]);
 
-        $marca = Marca::create([
+        $id = DB::table('marcas')->insertGetId([
             'nombre' => $datos['nombre'],
             'proveedor_id' => $datos['proveedor_id'],
             'imagen' => $datos['imagen'] ?? null,
             'activo' => $datos['activo'] ?? true,
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
-        $marca->load('proveedor');
+        $marca = DB::table('marcas')
+            ->leftJoin(
+                'proveedores',
+                'proveedores.id',
+                '=',
+                'marcas.proveedor_id'
+            )
+            ->select(
+                'marcas.*',
+                'proveedores.nombre as proveedor_nombre'
+            )
+            ->where('marcas.id', $id)
+            ->first();
 
         return response()->json([
             'success' => true,
@@ -103,47 +147,77 @@ class MarcaAdminController extends Controller
         ], 201);
     }
 
-
     public function update(Request $request, int $id): JsonResponse
     {
-        $marca = Marca::find($id);
+        $existe = DB::table('marcas')
+            ->where('id', $id)
+            ->exists();
 
-        if (!$marca) {
+        if (!$existe) {
             return response()->json([
                 'success' => false,
                 'message' => 'Marca no encontrada.',
             ], 404);
         }
 
+        if ($request->has('nombre')) {
+            $request->merge([
+                'nombre' => trim((string) $request->input('nombre')),
+            ]);
+        }
+
         $datos = $request->validate([
             'nombre' => [
+                'sometimes',
                 'required',
                 'string',
                 'max:100',
-                'unique:marcas,nombre,' . $marca->id,
+                Rule::unique('marcas', 'nombre')->ignore($id),
             ],
-
             'proveedor_id' => [
+                'sometimes',
                 'required',
                 'integer',
                 'exists:proveedores,id',
             ],
-
             'imagen' => [
+                'sometimes',
                 'nullable',
                 'string',
                 'max:255',
             ],
-
             'activo' => [
-                'required',
+                'sometimes',
                 'boolean',
             ],
         ]);
 
-        $marca->update($datos);
+        if (empty($datos)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No se recibieron datos para actualizar.',
+            ], 422);
+        }
 
-        $marca->load('proveedor');
+        $datos['updated_at'] = now();
+
+        DB::table('marcas')
+            ->where('id', $id)
+            ->update($datos);
+
+        $marca = DB::table('marcas')
+            ->leftJoin(
+                'proveedores',
+                'proveedores.id',
+                '=',
+                'marcas.proveedor_id'
+            )
+            ->select(
+                'marcas.*',
+                'proveedores.nombre as proveedor_nombre'
+            )
+            ->where('marcas.id', $id)
+            ->first();
 
         return response()->json([
             'success' => true,
@@ -152,10 +226,11 @@ class MarcaAdminController extends Controller
         ]);
     }
 
-
     public function cambiarEstado(int $id): JsonResponse
     {
-        $marca = Marca::find($id);
+        $marca = DB::table('marcas')
+            ->where('id', $id)
+            ->first();
 
         if (!$marca) {
             return response()->json([
@@ -164,15 +239,35 @@ class MarcaAdminController extends Controller
             ], 404);
         }
 
-        $marca->activo = !$marca->activo;
-        $marca->save();
+        $nuevoEstado = !$marca->activo;
+
+        DB::table('marcas')
+            ->where('id', $id)
+            ->update([
+                'activo' => $nuevoEstado,
+                'updated_at' => now(),
+            ]);
+
+        $actualizada = DB::table('marcas')
+            ->leftJoin(
+                'proveedores',
+                'proveedores.id',
+                '=',
+                'marcas.proveedor_id'
+            )
+            ->select(
+                'marcas.*',
+                'proveedores.nombre as proveedor_nombre'
+            )
+            ->where('marcas.id', $id)
+            ->first();
 
         return response()->json([
             'success' => true,
-            'message' => $marca->activo
-                ? 'Marca activada.'
-                : 'Marca desactivada.',
-            'data' => $marca,
+            'message' => $nuevoEstado
+                ? 'Marca activada correctamente.'
+                : 'Marca desactivada correctamente.',
+            'data' => $actualizada,
         ]);
     }
 }

@@ -12,20 +12,26 @@ class AuthController extends Controller
 {
     public function login(Request $request): JsonResponse
     {
-        $credenciales = $request->validate([
-            'email' => ['required', 'email'],
+        $datos = $request->validate([
+            'usuario' => ['required', 'string'],
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::guard('web')->attempt($credenciales)) {
+        if (!Auth::guard('web')->attempt([
+            'usuario' => $datos['usuario'],
+            'password' => $datos['password'],
+        ])) {
             throw ValidationException::withMessages([
-                'email' => 'Las credenciales no coinciden con nuestros registros.',
+                'usuario' => 'Las credenciales no coinciden con nuestros registros.',
             ]);
         }
 
         $request->session()->regenerate();
 
-        return response()->json(['data' => Auth::guard('web')->user()]);
+        return response()->json([
+            'success' => true,
+            'data' => Auth::guard('web')->user(),
+        ]);
     }
 
     public function logout(Request $request): JsonResponse
@@ -34,11 +40,17 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return response()->json(['message' => 'Sesión cerrada.']);
+        return response()->json([
+            'success' => true,
+            'message' => 'Sesión cerrada.',
+        ]);
     }
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(['data' => $request->user()]);
+        return response()->json([
+            'success' => true,
+            'data' => $request->user(),
+        ]);
     }
 }

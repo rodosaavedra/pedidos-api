@@ -13,17 +13,18 @@ class ProductoResource extends JsonResource
             'id' => $this->id,
             'codigo' => $this->codigo,
             'descripcion' => $this->descripcion,
-            'precio' => (float) $this->precio,
-            //'stock' => (float) ($this->stock_total ?? 0),
+            'precio' => (float) ($this->precio_venta ?? 0),
+            'precio_venta' => (float) ($this->precio_venta ?? 0),
+            'imagen' => $this->imagen,
             'stock' => (int) ($this->stock_total ?? 0),
-            'categoria' => $this->whenLoaded('categoria', fn () => [
-                'id' => $this->categoria->id,
-                'nombre' => $this->categoria->nombre,
-            ]),
-            'marca' => $this->whenLoaded('marca', fn () => $this->marca ? [
-                'id' => $this->marca->id,
-                'nombre' => $this->marca->nombre,
-            ] : null),
+            'categoria' => $this->id_categoria ? [
+                'id' => $this->id_categoria,
+                'nombre' => $this->categoria_nombre,
+            ] : null,
+            'marca' => $this->id_marca ? [
+                'id' => $this->id_marca,
+                'nombre' => $this->marca_nombre,
+            ] : null,
         ];
     }
 }

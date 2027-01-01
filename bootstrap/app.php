@@ -12,10 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        //
-         $middleware->statefulApi();
-           // Los pedidos realizados desde pedidos-cliente
-        // son públicos y no utilizan CSRF.
+        // Sanctum: permite autenticación SPA mediante cookies/sesión.
+        $middleware->statefulApi();
+
+        // Los pedidos públicos no dependen de una sesión SPA.
         $middleware->validateCsrfTokens(except: [
             'api/pedidos',
             'api/pedidos/*',

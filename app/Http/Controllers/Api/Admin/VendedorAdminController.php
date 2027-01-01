@@ -3,176 +3,97 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Vendedor;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class VendedorAdminController extends Controller
 {
-    /**
-     * Listar vendedores activos.
-     *
-     * GET /api/admin/vendedores
-     */
-    public function index(Request $request)
+    public function index(Request $request): JsonResponse
     {
-        $query = Vendedor::query();
+        $query = DB::table('vendedores');
 
-        // Búsqueda por nombre o teléfono
-        if ($request->filled('q')) {
-            $q = trim($request->q);
-
-            $query->where(function ($subQuery) use ($q) {
-                $subQuery->where('nombre', 'ILIKE', "%{$q}%")
-                    ->orWhere('telefono', 'ILIKE', "%{$q}%");
+        if ($request->filled('q') || $request->filled('buscar')) {
+            $texto = trim((string) $request->input('q', $request->input('buscar')));
+            $query->where(function ($q) use ($texto) {
+                $q->where('nombre', 'like', "%{$texto}%")
+                  ->orWhere('telefono', 'like', "%{$texto}%");
             });
         }
 
-        // Por defecto solamente vendedores activos
-        if ($request->has('activo')) {
-            $query->where('activo', filter_var(
-                $request->activo,
-                FILTER_VALIDATE_BOOLEAN
-            ));
-        } else {
-            $query->where('activo', true);
-        }
-
-        $vendedores = $query
-            ->orderBy('nombre')
-            ->get();
-
         return response()->json([
             'success' => true,
-            'data' => $vendedores,
+            'data' => $query->orderBy('nombre')->get(),
         ]);
     }
 
-    /**
-     * Mostrar un vendedor.
-     *
-     * GET /api/admin/vendedores/{id}
-     */
-    public function show($id)
+    public function show(int $id): JsonResponse
     {
-        $vendedor = Vendedor::find($id);
-
+        $vendedor = DB::table('vendedores')->where('id', $id)->first();
         if (!$vendedor) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Vendedor no encontrado.',
-            ], 404);
+            return response()->json(['success' => false, 'message' => 'Vendedor no encontrado.'], 404);
         }
-
-        return response()->json([
-            'success' => true,
-            'data' => $vendedor,
-        ]);
+        return response()->json(['success' => true, 'data' => $vendedor]);
     }
 
-    /**
-     * Crear vendedor.
-     *
-     * POST /api/admin/vendedores
-     */
-    public function store(Request $request)
+    public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'nombre' => [
-                'required',
-                'string',
-                'max:255',
-            ],
-            'telefono' => [
-                'nullable',
-                'string',
-                'max:50',
-            ],
-            'activo' => [
-                'sometimes',
-                'boolean',
-            ],
+        $datos = $request->validate([
+            'nombre' => ['required', 'string', 'max:100'],
+            'direccion' => ['required', 'string', 'max:100'],
+            'telefono' => ['required', 'string', 'max:50'],
         ]);
 
-        $validated['activo'] = $validated['activo'] ?? true;
-
-        $vendedor = Vendedor::create($validated);
+        $id = DB::table('vendedores')->insertGetId($datos);
 
         return response()->json([
             'success' => true,
             'message' => 'Vendedor creado correctamente.',
-            'data' => $vendedor,
+            'data' => DB::table('vendedores')->where('id', $id)->first(),
         ], 201);
     }
 
-    /**
-     * Actualizar vendedor.
-     *
-     * PUT/PATCH /api/admin/vendedores/{id}
-     */
-    public function update(Request $request, $id)
+    public function update(Request $request, int $id): JsonResponse
     {
-        $vendedor = Vendedor::find($id);
-
-        if (!$vendedor) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Vendedor no encontrado.',
-            ], 404);
+        if (!DB::table('vendedores')->where('id', $id)->exists()) {
+            return response()->json(['success' => false, 'message' => 'Vendedor no encontrado.'], 404);
         }
 
-        $validated = $request->validate([
-            'nombre' => [
-                'sometimes',
-                'required',
-                'string',
-                'max:255',
-            ],
-            'telefono' => [
-                'nullable',
-                'string',
-                'max:50',
-            ],
-            'activo' => [
-                'sometimes',
-                'boolean',
-            ],
+        $datos = $request->validate([
+            'nombre' => ['sometimes', 'required', 'string', 'max:100'],
+            'direccion' => ['sometimes', 'required', 'string', 'max:100'],
+            'telefono' => ['sometimes', 'required', 'string', 'max:50'],
         ]);
 
-        $vendedor->update($validated);
+        if ($datos) {
+            DB::table('vendedores')->where('id', $id)->update($datos);
+        }
 
         return response()->json([
             'success' => true,
             'message' => 'Vendedor actualizado correctamente.',
-            'data' => $vendedor->fresh(),
+            'data' => DB::table('vendedores')->where('id', $id)->first(),
         ]);
     }
 
-    /**
-     * Desactivar vendedor.
-     *
-     * DELETE /api/admin/vendedores/{id}
-     *
-     * No elimina físicamente el registro.
-     */
-    public function destroy($id)
+    public function destroy(int $id): JsonResponse
     {
-        $vendedor = Vendedor::find($id);
-
-        if (!$vendedor) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Vendedor no encontrado.',
-            ], 404);
+        if (!DB::table('vendedores')->where('id', $id)->exists()) {
+            return response()->json(['success' => false, 'message' => 'Vendedor no encontrado.'], 404);
         }
 
-        $vendedor->update([
-            'activo' => false,
-        ]);
+        $enUso = DB::table('ventas')->where('id_vendedor', $id)->exists()
+            || DB::table('pedidos')->where('vendedor_id', $id)->exists();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Vendedor desactivado correctamente.',
-            'data' => $vendedor->fresh(),
-        ]);
+        if ($enUso) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No se puede eliminar el vendedor porque tiene ventas o pedidos asociados.',
+            ], 409);
+        }
+
+        DB::table('vendedores')->where('id', $id)->delete();
+
+        return response()->json(['success' => true, 'message' => 'Vendedor eliminado correctamente.']);
     }
 }

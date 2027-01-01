@@ -2,31 +2,14 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Categoria extends Model
 {
-    use HasFactory;
-
     protected $table = 'categorias';
-
-    protected $fillable = [
-        'nombre',
-        'descripcion',
-        'imagen',
-        'activo',
-        'Pos_id',
-
-    ];
-
-    protected $casts = [
-        'activo' => 'boolean',
-    ];
-
-    public function productos(): HasMany
-    {
-        return $this->hasMany(Producto::class);
-    }
+    public $timestamps = false;
+    protected $fillable = ['categoria','fecha'];
+    protected $casts = ['fecha'=>'datetime'];
+    public function productos(): HasMany { return $this->hasMany(Producto::class, 'id_categoria'); }
 }

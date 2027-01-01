@@ -2,46 +2,15 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DlleVenta extends Model
 {
-    use HasFactory;
-
     protected $table = 'dlleventas';
-
     public $timestamps = false;
-
-    protected $fillable = [
-        'id_venta',
-        'id_dlle',
-        'id_producto',
-        'descripcion',
-        'cantidad',
-        'saldo_inv',
-        'pre_uni',
-        'descuento',
-        'importe',
-        'total',
-        'desc_total',
-        'estado',
-    ];
-
-    protected $casts = [
-        'cantidad' => 'integer',
-        'saldo_inv' => 'integer',
-        'pre_uni' => 'float',
-        'descuento' => 'float',
-        'importe' => 'float',
-        'total' => 'float',
-        'desc_total' => 'float',
-        'estado' => 'boolean',
-    ];
-
-    public function venta(): BelongsTo
-    {
-        return $this->belongsTo(Venta::class, 'id_venta');
-    }
+    protected $fillable = ['id_venta','id_dlle','id_producto','descripcion','cantidad','saldo_inv','pre_uni','descuento','importe','total','desc_total','estado'];
+    protected $casts = ['cantidad'=>'integer','saldo_inv'=>'integer','pre_uni'=>'float','descuento'=>'float','importe'=>'float','total'=>'float','desc_total'=>'float','estado'=>'boolean'];
+    public function venta(): BelongsTo { return $this->belongsTo(Venta::class, 'id_venta'); }
+    public function producto(): BelongsTo { return $this->belongsTo(Producto::class, 'id_producto'); }
 }

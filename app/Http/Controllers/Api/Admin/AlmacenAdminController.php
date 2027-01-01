@@ -3,175 +3,121 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Almacen;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AlmacenAdminController extends Controller
 {
-    /**
-     * GET /api/admin/almacenes
-     *
-     * Lista los almacenes disponibles para administración.
-     */
     public function index(Request $request): JsonResponse
     {
-        $almacenes = Almacen::query()
-            ->when(
-                $request->filled('q'),
-                function ($query) use ($request) {
-                    $texto = $request->input('q');
+        $query = DB::table('almacenes')
+            ->join('local', 'local.id', '=', 'almacenes.id_local')
+            ->select('almacenes.*', 'local.nombre as local_nombre');
 
-                    $query->where(function ($q) use ($texto) {
-                        $q->where(
-                            'nombre',
-                            'like',
-                            "%{$texto}%"
-                        );
+        if ($request->filled('q') || $request->filled('buscar')) {
+            $texto = trim((string) $request->input('q', $request->input('buscar')));
+            $query->where(function ($q) use ($texto) {
+                $q->where('almacenes.nombre', 'like', "%{$texto}%")
+                  ->orWhere('local.nombre', 'like', "%{$texto}%");
+            });
+        }
 
-                        // Si tu tabla tiene código:
-                        $q->orWhere(
-                            'codigo',
-                            'like',
-                            "%{$texto}%"
-                        );
-                    });
-                }
-            )
-            ->orderBy('nombre')
-            ->get();
+        if ($request->filled('id_local')) {
+            $query->where('almacenes.id_local', $request->integer('id_local'));
+        }
+
+        if ($request->filled('estado')) {
+            $query->where('almacenes.estado', $request->integer('estado'));
+        }
 
         return response()->json([
-            'data' => $almacenes,
+            'data' => $query->orderBy('almacenes.nombre')->get(),
         ]);
     }
 
-    /**
-     * GET /api/admin/almacenes/{almacen}
-     */
-    public function show(Almacen $almacen): JsonResponse
+    public function show(int $almacen): JsonResponse
     {
-        return response()->json([
-            'data' => $almacen,
-        ]);
+        $data = DB::table('almacenes')
+            ->join('local', 'local.id', '=', 'almacenes.id_local')
+            ->where('almacenes.id', $almacen)
+            ->select('almacenes.*', 'local.nombre as local_nombre')
+            ->first();
+
+        if (!$data) {
+            return response()->json(['message' => 'Almacén no encontrado.'], 404);
+        }
+
+        return response()->json(['data' => $data]);
     }
 
-    /**
-     * POST /api/admin/almacenes
-     */
     public function store(Request $request): JsonResponse
     {
         $datos = $request->validate([
-            'nombre' => [
-                'required',
-                'string',
-                'max:150',
-            ],
-
-            'codigo' => [
-                'nullable',
-                'string',
-                'max:50',
-            ],
-
-            'descripcion' => [
-                'nullable',
-                'string',
-            ],
-
-            'activo' => [
-                'nullable',
-                'boolean',
-            ],
+            'nombre' => ['required', 'string', 'max:50'],
+            'id_local' => ['required', 'integer', 'exists:local,id'],
+            'estado' => ['nullable', 'integer', 'in:0,1'],
+            'activo' => ['nullable', 'boolean'],
         ]);
 
-        $almacen = Almacen::create([
-            'nombre' =>
-                $datos['nombre'],
-
-            'codigo' =>
-                $datos['codigo'] ?? null,
-
-            'descripcion' =>
-                $datos['descripcion'] ?? null,
-
-            'activo' =>
-                $datos['activo'] ?? true,
+        $id = DB::table('almacenes')->insertGetId([
+            'nombre' => $datos['nombre'],
+            'id_local' => $datos['id_local'],
+            'estado' => $datos['estado'] ?? (isset($datos['activo']) ? (int) $datos['activo'] : 1),
         ]);
 
         return response()->json([
-            'message' =>
-                'Almacén creado correctamente.',
-
-            'data' =>
-                $almacen,
+            'message' => 'Almacén creado correctamente.',
+            'data' => DB::table('almacenes')->where('id', $id)->first(),
         ], 201);
     }
 
-    /**
-     * PUT/PATCH /api/admin/almacenes/{almacen}
-     */
-    public function update(
-        Request $request,
-        Almacen $almacen
-    ): JsonResponse {
+    public function update(Request $request, int $almacen): JsonResponse
+    {
+        if (!DB::table('almacenes')->where('id', $almacen)->exists()) {
+            return response()->json(['message' => 'Almacén no encontrado.'], 404);
+        }
 
         $datos = $request->validate([
-            'nombre' => [
-                'required',
-                'string',
-                'max:150',
-            ],
-
-            'codigo' => [
-                'nullable',
-                'string',
-                'max:50',
-            ],
-
-            'descripcion' => [
-                'nullable',
-                'string',
-            ],
-
-            'activo' => [
-                'nullable',
-                'boolean',
-            ],
+            'nombre' => ['sometimes', 'required', 'string', 'max:50'],
+            'id_local' => ['sometimes', 'required', 'integer', 'exists:local,id'],
+            'estado' => ['sometimes', 'required', 'integer', 'in:0,1'],
+            'activo' => ['sometimes', 'boolean'],
         ]);
 
-        $almacen->update($datos);
+        if (isset($datos['activo']) && !isset($datos['estado'])) {
+            $datos['estado'] = (int) $datos['activo'];
+        }
+        unset($datos['activo']);
+
+        if ($datos) {
+            DB::table('almacenes')->where('id', $almacen)->update($datos);
+        }
 
         return response()->json([
-            'message' =>
-                'Almacén actualizado correctamente.',
-
-            'data' =>
-                $almacen->fresh(),
+            'message' => 'Almacén actualizado correctamente.',
+            'data' => DB::table('almacenes')->where('id', $almacen)->first(),
         ]);
     }
 
-    /**
-     * DELETE /api/admin/almacenes/{almacen}
-     */
-    public function destroy(
-        Almacen $almacen
-    ): JsonResponse {
+    public function destroy(int $almacen): JsonResponse
+    {
+        $registro = DB::table('almacenes')->where('id', $almacen)->first();
+        if (!$registro) {
+            return response()->json(['message' => 'Almacén no encontrado.'], 404);
+        }
 
-        /*
-         * No recomendamos eliminar físicamente un almacén
-         * que ya tenga movimientos o inventario.
-         *
-         * Por ahora se desactiva.
-         */
+        $enUso = DB::table('inventario')->where('id_almacen', $almacen)->exists()
+            || DB::table('cab_kardex')->where('id_almacen', $almacen)->exists();
 
-        $almacen->update([
-            'activo' => false,
-        ]);
+        if ($enUso) {
+            return response()->json([
+                'message' => 'No se puede desactivar/eliminar el almacén porque tiene movimientos o inventario asociados.',
+            ], 409);
+        }
 
-        return response()->json([
-            'message' =>
-                'Almacén desactivado correctamente.',
-        ]);
+        DB::table('almacenes')->where('id', $almacen)->delete();
+
+        return response()->json(['message' => 'Almacén eliminado correctamente.']);
     }
 }

@@ -3,48 +3,44 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Proveedor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ProveedorAdminController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Proveedor::query();
+        $query = DB::table('proveedores');
 
         if ($request->filled('buscar')) {
-            $buscar = trim($request->buscar);
+            $buscar = trim($request->input('buscar'));
 
             $query->where(function ($q) use ($buscar) {
-                $q->where('nombre', 'LIKE', "%{$buscar}%")
-                  ->orWhere('contacto', 'LIKE', "%{$buscar}%")
-                  ->orWhere('telefono', 'LIKE', "%{$buscar}%")
-                  ->orWhere('email', 'LIKE', "%{$buscar}%");
+                $q->where('nombre', 'like', "%{$buscar}%")
+                    ->orWhere('telefono', 'like', "%{$buscar}%")
+                    ->orWhere('email', 'like', "%{$buscar}%")
+                    ->orWhere('documento', 'like', "%{$buscar}%");
             });
         }
 
-        if ($request->filled('activo')) {
-            $query->where(
-                'activo',
-                filter_var($request->activo, FILTER_VALIDATE_BOOLEAN)
-            );
-        }
-
-        $proveedores = $query
+        $data = $query
             ->orderBy('nombre')
-            ->paginate($request->integer('per_page', 100));
+            ->paginate(
+                min(max($request->integer('per_page', 100), 1), 200)
+            );
 
         return response()->json([
             'success' => true,
-            'data' => $proveedores,
+            'data' => $data,
         ]);
     }
 
-
     public function show(int $id): JsonResponse
     {
-        $proveedor = Proveedor::find($id);
+        $proveedor = DB::table('proveedores')
+            ->where('id', $id)
+            ->first();
 
         if (!$proveedor) {
             return response()->json([
@@ -59,143 +55,171 @@ class ProveedorAdminController extends Controller
         ]);
     }
 
-
     public function store(Request $request): JsonResponse
     {
+        $request->merge([
+            'nombre' => trim((string) $request->input('nombre', '')),
+        ]);
+
         $datos = $request->validate([
             'nombre' => [
                 'required',
                 'string',
-                'max:150',
-                'unique:proveedores,nombre',
             ],
-
-            'contacto' => [
+            'documento' => [
                 'nullable',
-                'string',
-                'max:150',
+                'integer',
             ],
-
-            'telefono' => [
-                'nullable',
-                'string',
-                'max:20',
-            ],
-
             'email' => [
                 'nullable',
                 'email',
-                'max:150',
             ],
-
+            'telefono' => [
+                'nullable',
+                'string',
+            ],
             'direccion' => [
                 'nullable',
                 'string',
-                'max:255',
             ],
-
-            'activo' => [
+            'fecha_nacimiento' => [
                 'nullable',
-                'boolean',
+                'date',
+            ],
+            'limite_deuda' => [
+                'required',
+                'numeric',
+                'min:0',
             ],
         ]);
 
-        $proveedor = Proveedor::create([
+        if ($datos['nombre'] === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'El nombre del proveedor es obligatorio.',
+            ], 422);
+        }
+
+        $id = DB::table('proveedores')->insertGetId([
             'nombre' => $datos['nombre'],
-            'contacto' => $datos['contacto'] ?? null,
-            'telefono' => $datos['telefono'] ?? null,
+            'documento' => $datos['documento'] ?? null,
             'email' => $datos['email'] ?? null,
+            'telefono' => $datos['telefono'] ?? null,
             'direccion' => $datos['direccion'] ?? null,
-            'activo' => $datos['activo'] ?? true,
+            'fecha_nacimiento' => $datos['fecha_nacimiento'] ?? null,
+            'limite_deuda' => $datos['limite_deuda'],
         ]);
 
         return response()->json([
             'success' => true,
             'message' => 'Proveedor creado correctamente.',
-            'data' => $proveedor,
+            'data' => DB::table('proveedores')
+                ->where('id', $id)
+                ->first(),
         ], 201);
     }
 
-
     public function update(Request $request, int $id): JsonResponse
     {
-        $proveedor = Proveedor::find($id);
+        $existe = DB::table('proveedores')
+            ->where('id', $id)
+            ->exists();
 
-        if (!$proveedor) {
+        if (!$existe) {
             return response()->json([
                 'success' => false,
                 'message' => 'Proveedor no encontrado.',
             ], 404);
+        }
+
+        if ($request->has('nombre')) {
+            $request->merge([
+                'nombre' => trim((string) $request->input('nombre')),
+            ]);
         }
 
         $datos = $request->validate([
             'nombre' => [
+                'sometimes',
                 'required',
                 'string',
-                'max:150',
-                'unique:proveedores,nombre,' . $proveedor->id,
             ],
-
-            'contacto' => [
+            'documento' => [
+                'sometimes',
                 'nullable',
-                'string',
-                'max:150',
+                'integer',
             ],
-
-            'telefono' => [
-                'nullable',
-                'string',
-                'max:20',
-            ],
-
             'email' => [
+                'sometimes',
                 'nullable',
                 'email',
-                'max:150',
             ],
-
-            'direccion' => [
+            'telefono' => [
+                'sometimes',
                 'nullable',
                 'string',
-                'max:255',
             ],
-
-            'activo' => [
+            'direccion' => [
+                'sometimes',
+                'nullable',
+                'string',
+            ],
+            'fecha_nacimiento' => [
+                'sometimes',
+                'nullable',
+                'date',
+            ],
+            'limite_deuda' => [
+                'sometimes',
                 'required',
-                'boolean',
+                'numeric',
+                'min:0',
             ],
         ]);
 
-        $proveedor->update($datos);
+        if (array_key_exists('nombre', $datos) && $datos['nombre'] === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'El nombre del proveedor no puede estar vacío.',
+            ], 422);
+        }
+
+        if (empty($datos)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No se recibieron datos para actualizar.',
+            ], 422);
+        }
+
+        DB::table('proveedores')
+            ->where('id', $id)
+            ->update($datos);
 
         return response()->json([
             'success' => true,
             'message' => 'Proveedor actualizado correctamente.',
-            'data' => $proveedor,
+            'data' => DB::table('proveedores')
+                ->where('id', $id)
+                ->first(),
         ]);
     }
 
-
     public function cambiarEstado(int $id): JsonResponse
     {
-        $proveedor = Proveedor::find($id);
+        $existe = DB::table('proveedores')
+            ->where('id', $id)
+            ->exists();
 
-        if (!$proveedor) {
+        if (!$existe) {
             return response()->json([
                 'success' => false,
                 'message' => 'Proveedor no encontrado.',
             ], 404);
         }
 
-        $proveedor->activo = !$proveedor->activo;
-        $proveedor->save();
-
         return response()->json([
-            'success' => true,
-            'message' => $proveedor->activo
-                ? 'Proveedor activado.'
-                : 'Proveedor desactivado.',
-            'data' => $proveedor,
-        ]);
+            'success' => false,
+            'message' => 'No se puede cambiar el estado porque la tabla proveedores no dispone de una columna estado o activo.',
+        ], 422);
     }
 }
