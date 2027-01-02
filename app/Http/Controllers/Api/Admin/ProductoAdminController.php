@@ -22,191 +22,361 @@ class ProductoAdminController extends Controller
             );
     }
 
+    private function normalizarDatos(Request $request): void
+    {
+        if (!$request->exists('id_categoria') && $request->exists('categoria_id')) {
+            $request->merge([
+                'id_categoria' => $request->input('categoria_id'),
+            ]);
+        }
+
+        if (!$request->exists('id_marca') && $request->exists('marca_id')) {
+            $request->merge([
+                'id_marca' => $request->input('marca_id'),
+            ]);
+        }
+
+        if (!$request->exists('estado') && $request->exists('activo')) {
+            $request->merge([
+                'estado' => $request->boolean('activo') ? 1 : 0,
+            ]);
+        }
+    }
+
+    private function reglasProducto(bool $actualizar = false, ?int $id = null): array
+    {
+        $codigo = [
+            $actualizar ? 'sometimes' : 'required',
+            'required',
+            'string',
+        ];
+
+        if ($actualizar) {
+            $codigo[] = Rule::unique('productos', 'codigo')->ignore($id);
+        } else {
+            $codigo[] = Rule::unique('productos', 'codigo');
+        }
+
+        return [
+            'codigo' => $codigo,
+
+            'descripcion' => [
+                $actualizar ? 'sometimes' : 'required',
+                'required',
+                'string',
+            ],
+
+            'id_categoria' => [
+                $actualizar ? 'sometimes' : 'required',
+                'required',
+                'integer',
+                'exists:categorias,id',
+            ],
+
+            'id_marca' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:marcas,id',
+            ],
+
+            'id_proveedor' => [
+                $actualizar ? 'sometimes' : 'required',
+                'required',
+                'integer',
+                'exists:proveedores,id',
+            ],
+
+            'precio_compra' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'precio_venta' => [
+                $actualizar ? 'sometimes' : 'required',
+                'required',
+                'numeric',
+                'min:0',
+            ],
+            'precio_comprasus' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'precio_ventasus' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+
+            'imagen' => ['sometimes', 'nullable', 'string'],
+
+            'estado' => ['sometimes', 'integer', 'in:0,1'],
+
+            'marca' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'industria' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'fmsi' => ['sometimes', 'nullable', 'string', 'max:255'],
+
+            'lista1' => ['sometimes', 'nullable', 'numeric'],
+            'lista2' => ['sometimes', 'nullable', 'numeric'],
+            'lista3' => ['sometimes', 'nullable', 'numeric'],
+
+            'diamexterno' => ['sometimes', 'nullable', 'integer'],
+            'diamcubo' => ['sometimes', 'nullable', 'integer'],
+            'nrodiente' => ['sometimes', 'nullable', 'integer'],
+
+            'nvocodigo' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'kind' => ['sometimes', 'integer'],
+        ];
+    }
+
     public function index(Request $request): JsonResponse
     {
         $query = $this->consulta();
 
         if ($request->filled('buscar')) {
             $buscar = trim($request->input('buscar'));
+
             $query->where(function ($q) use ($buscar) {
                 $q->where('productos.codigo', 'like', "%{$buscar}%")
-                  ->orWhere('productos.descripcion', 'like', "%{$buscar}%");
+                    ->orWhere('productos.descripcion', 'like', "%{$buscar}%")
+                    ->orWhere('productos.marca', 'like', "%{$buscar}%")
+                    ->orWhere('productos.nvocodigo', 'like', "%{$buscar}%");
             });
         }
 
-        if ($request->filled('categoria_id') || $request->filled('id_categoria')) {
-            $query->where('productos.id_categoria', $request->input('id_categoria', $request->input('categoria_id')));
+        $categoriaId = $request->input(
+            'id_categoria',
+            $request->input('categoria_id')
+        );
+
+        if ($categoriaId !== null && $categoriaId !== '') {
+            $query->where('productos.id_categoria', $categoriaId);
         }
-        if ($request->filled('marca_id') || $request->filled('id_marca')) {
-            $query->where('productos.id_marca', $request->input('id_marca', $request->input('marca_id')));
+
+        $marcaId = $request->input(
+            'id_marca',
+            $request->input('marca_id')
+        );
+
+        if ($marcaId !== null && $marcaId !== '') {
+            $query->where('productos.id_marca', $marcaId);
         }
-        if ($request->filled('activo')) {
-            $query->where('productos.estado', $request->boolean('activo') ? 1 : 0);
+
+        if ($request->has('estado') && $request->input('estado') !== '') {
+            $query->where('productos.estado', (int) $request->input('estado'));
+        } elseif ($request->has('activo') && $request->input('activo') !== '') {
+            $query->where(
+                'productos.estado',
+                $request->boolean('activo') ? 1 : 0
+            );
         }
+
+        $perPage = min(
+            max($request->integer('per_page', 100), 1),
+            200
+        );
+
+        $data = $query
+            ->orderBy('productos.descripcion')
+            ->paginate($perPage);
 
         return response()->json([
             'success' => true,
-            'data' => $query->orderBy('productos.descripcion')
-                ->paginate(min(max($request->integer('per_page', 100), 1), 200)),
+            'data' => $data,
         ]);
     }
-
+    /*
     public function buscar(Request $request): JsonResponse
     {
         $buscar = trim($request->input('buscar', ''));
+
         if ($buscar === '') {
-            return response()->json(['success' => true, 'data' => []]);
+            return response()->json([
+                'success' => true,
+                'data' => [],
+            ]);
         }
 
         $data = $this->consulta()
             ->where('productos.estado', 1)
             ->where(function ($q) use ($buscar) {
                 $q->where('productos.codigo', 'like', "%{$buscar}%")
-                  ->orWhere('productos.descripcion', 'like', "%{$buscar}%");
+                    ->orWhere('productos.descripcion', 'like', "%{$buscar}%")
+                    ->orWhere('productos.nvocodigo', 'like', "%{$buscar}%");
             })
             ->orderBy('productos.descripcion')
             ->limit(100)
             ->get();
 
-        return response()->json(['success' => true, 'data' => $data]);
+        return response()->json([
+            'success' => true,
+            'data' => $data,
+        ]);
+    }*/
+    public function buscar(Request $request): JsonResponse
+{
+    $buscar = trim($request->input('buscar', ''));
+
+    if ($buscar === '') {
+        return response()->json([
+            'success' => true,
+            'data' => [],
+        ]);
     }
 
+    $idLocal = $request->integer('id_local');
+    $idAlmacen = $request->integer('id_almacen');
+
+    $query = $this->consulta()
+        ->where('productos.estado', 1)
+        ->where(function ($q) use ($buscar) {
+            $q->where('productos.codigo', 'like', "%{$buscar}%")
+                ->orWhere('productos.descripcion', 'like', "%{$buscar}%")
+                ->orWhere('productos.nvocodigo', 'like', "%{$buscar}%");
+        });
+
+    if ($idLocal > 0 && $idAlmacen > 0) {
+        $query->addSelect([
+            'stock' => DB::table('inventario')
+                ->selectRaw('COALESCE(SUM(inventario.stock), 0)')
+                ->whereColumn(
+                    'inventario.id_producto',
+                    'productos.id'
+                )
+                ->where('inventario.id_local', $idLocal)
+                ->where('inventario.id_almacen', $idAlmacen),
+        ]);
+    } else {
+        $query->addSelect(DB::raw('0 AS stock'));
+    }
+
+    $data = $query
+        ->orderBy('productos.descripcion')
+        ->limit(100)
+        ->get();
+
+    return response()->json([
+        'success' => true,
+        'data' => $data,
+    ]);
+}
     public function show(int $id): JsonResponse
     {
-        $producto = $this->consulta()->where('productos.id', $id)->first();
+        $producto = $this->consulta()
+            ->where('productos.id', $id)
+            ->first();
+
         if (!$producto) {
-            return response()->json(['success' => false, 'message' => 'Producto no encontrado.'], 404);
+            return response()->json([
+                'success' => false,
+                'message' => 'Producto no encontrado.',
+            ], 404);
         }
 
         $producto->inventarios = DB::table('inventario')
-            ->leftJoin('almacenes', 'almacenes.id', '=', 'inventario.id_almacen')
-            ->leftJoin('local', 'local.id', '=', 'inventario.id_local')
+            ->leftJoin(
+                'almacenes',
+                'almacenes.id',
+                '=',
+                'inventario.id_almacen'
+            )
+            ->leftJoin(
+                'local',
+                'local.id',
+                '=',
+                'inventario.id_local'
+            )
             ->where('inventario.id_producto', $id)
-            ->select('inventario.*', 'almacenes.nombre as almacen_nombre', 'local.nombre as local_nombre')
+            ->select(
+                'inventario.*',
+                'almacenes.nombre as almacen_nombre',
+                'local.nombre as local_nombre'
+            )
             ->get();
 
-        return response()->json(['success' => true, 'data' => $producto]);
+        return response()->json([
+            'success' => true,
+            'data' => $producto,
+        ]);
     }
 
     public function store(Request $request): JsonResponse
     {
-        $datos = $request->validate([
-            'codigo' => ['required', 'string', 'max:255', 'unique:productos,codigo'],
-            'descripcion' => ['required', 'string', 'max:255'],
-            'id_categoria' => ['required', 'integer', 'exists:categorias,id'],
-            'categoria_id' => ['sometimes', 'integer', 'exists:categorias,id'],
-            'id_marca' => ['nullable', 'integer', 'exists:marcas,id'],
-            'marca_id' => ['sometimes', 'nullable', 'integer', 'exists:marcas,id'],
-            'id_proveedor' => ['required', 'integer', 'exists:proveedores,id'],
-            'precio_compra' => ['nullable', 'numeric', 'min:0'],
-            'precio_venta' => ['required', 'numeric', 'min:0'],
-            'precio_comprasus' => ['nullable', 'numeric', 'min:0'],
-            'precio_ventasus' => ['nullable', 'numeric', 'min:0'],
-            'stock' => ['nullable', 'integer', 'min:0'],
-            'imagen' => ['nullable', 'string'],
-            'estado' => ['nullable', 'integer', 'in:0,1'],
-            'activo' => ['sometimes', 'boolean'],
-            'marca' => ['nullable', 'string', 'max:255'],
-            'industria' => ['nullable', 'string', 'max:255'],
-            'fmsi' => ['nullable', 'string', 'max:255'],
-            'lista1' => ['nullable', 'numeric'],
-            'lista2' => ['nullable', 'numeric'],
-            'lista3' => ['nullable', 'numeric'],
-            'diamexterno' => ['nullable', 'integer'],
-            'diamcubo' => ['nullable', 'integer'],
-            'nrodiente' => ['nullable', 'integer'],
-            'nvocodigo' => ['nullable', 'string', 'max:255'],
-            'kind' => ['nullable', 'integer'],
-        ]);
+        $this->normalizarDatos($request);
 
-        $datos['id_categoria'] = $datos['id_categoria'] ?? $datos['categoria_id'];
-        $datos['id_marca'] = $datos['id_marca'] ?? $datos['marca_id'] ?? null;
-        $datos['estado'] = $datos['estado'] ?? (isset($datos['activo']) ? (int) $datos['activo'] : 1);
-        unset($datos['categoria_id'], $datos['marca_id'], $datos['activo']);
+        $datos = $request->validate(
+            $this->reglasProducto()
+        );
+
+        // Los valores iniciales de stock y contadores quedan bajo control de la BD.
+        // El stock real por almacén se administra en la tabla inventario.
+
         $datos['precio_compra'] = $datos['precio_compra'] ?? 0;
         $datos['precio_comprasus'] = $datos['precio_comprasus'] ?? 0;
         $datos['precio_ventasus'] = $datos['precio_ventasus'] ?? 0;
-        $datos['stock'] = $datos['stock'] ?? 0;
         $datos['kind'] = $datos['kind'] ?? 1;
-        $datos['fecha'] = now();
+        $datos['estado'] = $datos['estado'] ?? 1;
 
         $id = DB::table('productos')->insertGetId($datos);
 
         return response()->json([
             'success' => true,
             'message' => 'Producto creado correctamente.',
-            'data' => $this->consulta()->where('productos.id', $id)->first(),
+            'data' => $this->consulta()
+                ->where('productos.id', $id)
+                ->first(),
         ], 201);
     }
 
     public function update(Request $request, int $id): JsonResponse
     {
         if (!DB::table('productos')->where('id', $id)->exists()) {
-            return response()->json(['success' => false, 'message' => 'Producto no encontrado.'], 404);
+            return response()->json([
+                'success' => false,
+                'message' => 'Producto no encontrado.',
+            ], 404);
         }
 
-        $datos = $request->validate([
-            'codigo' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('productos', 'codigo')->ignore($id)],
-            'descripcion' => ['sometimes', 'required', 'string', 'max:255'],
-            'id_categoria' => ['sometimes', 'required', 'integer', 'exists:categorias,id'],
-            'categoria_id' => ['sometimes', 'integer', 'exists:categorias,id'],
-            'id_marca' => ['sometimes', 'nullable', 'integer', 'exists:marcas,id'],
-            'marca_id' => ['sometimes', 'nullable', 'integer', 'exists:marcas,id'],
-            'id_proveedor' => ['sometimes', 'required', 'integer', 'exists:proveedores,id'],
-            'precio_compra' => ['sometimes', 'numeric', 'min:0'],
-            'precio_venta' => ['sometimes', 'required', 'numeric', 'min:0'],
-            'precio_comprasus' => ['sometimes', 'numeric', 'min:0'],
-            'precio_ventasus' => ['sometimes', 'numeric', 'min:0'],
-            'stock' => ['sometimes', 'integer', 'min:0'],
-            'imagen' => ['nullable', 'string'],
-            'estado' => ['sometimes', 'integer', 'in:0,1'],
-            'activo' => ['sometimes', 'boolean'],
-            'marca' => ['nullable', 'string', 'max:255'],
-            'industria' => ['nullable', 'string', 'max:255'],
-            'fmsi' => ['nullable', 'string', 'max:255'],
-            'lista1' => ['nullable', 'numeric'],
-            'lista2' => ['nullable', 'numeric'],
-            'lista3' => ['nullable', 'numeric'],
-            'diamexterno' => ['nullable', 'integer'],
-            'diamcubo' => ['nullable', 'integer'],
-            'nrodiente' => ['nullable', 'integer'],
-            'nvocodigo' => ['nullable', 'string', 'max:255'],
-            'kind' => ['sometimes', 'integer'],
-        ]);
+        $this->normalizarDatos($request);
 
-        if (isset($datos['categoria_id']) && !isset($datos['id_categoria'])) $datos['id_categoria'] = $datos['categoria_id'];
-        if (array_key_exists('marca_id', $datos) && !array_key_exists('id_marca', $datos)) $datos['id_marca'] = $datos['marca_id'];
-        if (isset($datos['activo']) && !isset($datos['estado'])) $datos['estado'] = (int) $datos['activo'];
-        unset($datos['categoria_id'], $datos['marca_id'], $datos['activo']);
+        $datos = $request->validate(
+            $this->reglasProducto(true, $id)
+        );
 
-        if ($datos) {
-            $datos['fecha'] = now();
-            DB::table('productos')->where('id', $id)->update($datos);
+        // Nunca modificar productos.stock desde este controlador.
+        // Las existencias se modifican mediante movimientos de inventario.
+
+        if (!empty($datos)) {
+            DB::table('productos')
+                ->where('id', $id)
+                ->update($datos);
         }
 
         return response()->json([
             'success' => true,
             'message' => 'Producto actualizado correctamente.',
-            'data' => $this->consulta()->where('productos.id', $id)->first(),
+            'data' => $this->consulta()
+                ->where('productos.id', $id)
+                ->first(),
         ]);
     }
 
     public function cambiarEstado(int $id): JsonResponse
     {
-        $producto = DB::table('productos')->where('id', $id)->first();
+        $producto = DB::table('productos')
+            ->where('id', $id)
+            ->first();
+
         if (!$producto) {
-            return response()->json(['success' => false, 'message' => 'Producto no encontrado.'], 404);
+            return response()->json([
+                'success' => false,
+                'message' => 'Producto no encontrado.',
+            ], 404);
         }
 
-        DB::table('productos')->where('id', $id)->update([
-            'estado' => $producto->estado ? 0 : 1,
-            'fecha' => now(),
-        ]);
+        $nuevoEstado = $producto->estado ? 0 : 1;
+
+        DB::table('productos')
+            ->where('id', $id)
+            ->update([
+                'estado' => $nuevoEstado,
+            ]);
 
         return response()->json([
             'success' => true,
-            'message' => 'Estado del producto actualizado.',
-            'data' => $this->consulta()->where('productos.id', $id)->first(),
+            'message' => 'Estado del producto actualizado correctamente.',
+            'data' => $this->consulta()
+                ->where('productos.id', $id)
+                ->first(),
         ]);
     }
 }

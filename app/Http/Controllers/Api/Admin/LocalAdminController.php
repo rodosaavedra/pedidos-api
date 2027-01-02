@@ -15,6 +15,7 @@ class LocalAdminController extends Controller
 
         if ($request->filled('buscar')) {
             $buscar = trim($request->input('buscar'));
+
             $query->where(function ($q) use ($buscar) {
                 $q->where('nombre', 'like', "%{$buscar}%")
                   ->orWhere('direccion', 'like', "%{$buscar}%");
@@ -26,36 +27,64 @@ class LocalAdminController extends Controller
         }
 
         $data = $query->orderBy('nombre')
-            ->paginate(min(max($request->integer('per_page', 20), 1), 200));
+            ->paginate(
+                min(max($request->integer('per_page', 20), 1), 200)
+            );
 
-        return response()->json(['success' => true, 'data' => $data]);
+        return response()->json([
+            'success' => true,
+            'data' => $data,
+        ]);
     }
 
     public function show(int $id): JsonResponse
     {
         $local = DB::table('local')->where('id', $id)->first();
+
         if (!$local) {
-            return response()->json(['success' => false, 'message' => 'Local no encontrado.'], 404);
+            return response()->json([
+                'success' => false,
+                'message' => 'Local no encontrado.',
+            ], 404);
         }
 
-        $local->almacenes = DB::table('almacenes')->where('id_local', $id)->orderBy('nombre')->get();
+        $local->almacenes = DB::table('almacenes')
+            ->where('id_local', $id)
+            ->orderBy('nombre')
+            ->get();
 
-        return response()->json(['success' => true, 'data' => $local]);
+        return response()->json([
+            'success' => true,
+            'data' => $local,
+        ]);
     }
 
     public function store(Request $request): JsonResponse
     {
         $datos = $request->validate([
-            'nombre' => ['required', 'string', 'max:255'],
-            'direccion' => ['required', 'string', 'max:255'],
+            'nombre' => ['required', 'string'],
+            'direccion' => ['required', 'string'],
             'estado' => ['nullable', 'integer', 'in:0,1'],
             'activo' => ['nullable', 'boolean'],
         ]);
 
+        $nombre = trim($datos['nombre']);
+        $direccion = trim($datos['direccion']);
+
+        if ($nombre === '' || $direccion === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'El nombre y la dirección son obligatorios.',
+            ], 422);
+        }
+
+        $estado = $datos['estado']
+            ?? (isset($datos['activo']) ? (int) $datos['activo'] : 1);
+
         $id = DB::table('local')->insertGetId([
-            'nombre' => $datos['nombre'],
-            'direccion' => $datos['direccion'],
-            'estado' => $datos['estado'] ?? (isset($datos['activo']) ? (int) $datos['activo'] : 1),
+            'nombre' => $nombre,
+            'direccion' => $direccion,
+            'estado' => $estado,
         ]);
 
         return response()->json([
@@ -67,23 +96,59 @@ class LocalAdminController extends Controller
 
     public function update(Request $request, int $id): JsonResponse
     {
-        if (!DB::table('local')->where('id', $id)->exists()) {
-            return response()->json(['success' => false, 'message' => 'Local no encontrado.'], 404);
+        $local = DB::table('local')->where('id', $id)->first();
+
+        if (!$local) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Local no encontrado.',
+            ], 404);
         }
 
         $datos = $request->validate([
-            'nombre' => ['sometimes', 'required', 'string', 'max:255'],
-            'direccion' => ['sometimes', 'required', 'string', 'max:255'],
+            'nombre' => ['sometimes', 'required', 'string'],
+            'direccion' => ['sometimes', 'required', 'string'],
             'estado' => ['sometimes', 'required', 'integer', 'in:0,1'],
             'activo' => ['sometimes', 'boolean'],
         ]);
 
-        if (isset($datos['activo']) && !isset($datos['estado'])) {
+        if (isset($datos['nombre'])) {
+            $datos['nombre'] = trim($datos['nombre']);
+
+            if ($datos['nombre'] === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'El nombre no puede estar vacío.',
+                ], 422);
+            }
+        }
+
+        if (isset($datos['direccion'])) {
+            $datos['direccion'] = trim($datos['direccion']);
+
+            if ($datos['direccion'] === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'La dirección no puede estar vacía.',
+                ], 422);
+            }
+        }
+
+        if (isset($datos['activo']) && !array_key_exists('estado', $datos)) {
             $datos['estado'] = (int) $datos['activo'];
         }
+
         unset($datos['activo']);
 
-        if ($datos) {
+        if (isset($datos['estado']) && (int) $datos['estado'] === 0) {
+            $bloqueo = $this->verificarAlmacenesActivos($id);
+
+            if ($bloqueo) {
+                return $bloqueo;
+            }
+        }
+
+        if (!empty($datos)) {
             DB::table('local')->where('id', $id)->update($datos);
         }
 
@@ -97,16 +162,77 @@ class LocalAdminController extends Controller
     public function cambiarEstado(int $id): JsonResponse
     {
         $local = DB::table('local')->where('id', $id)->first();
+
         if (!$local) {
-            return response()->json(['success' => false, 'message' => 'Local no encontrado.'], 404);
+            return response()->json([
+                'success' => false,
+                'message' => 'Local no encontrado.',
+            ], 404);
         }
 
-        DB::table('local')->where('id', $id)->update(['estado' => $local->estado ? 0 : 1]);
+        $nuevoEstado = $local->estado ? 0 : 1;
+
+        if ($nuevoEstado === 0) {
+            $bloqueo = $this->verificarAlmacenesActivos($id);
+
+            if ($bloqueo) {
+                return $bloqueo;
+            }
+        }
+
+        DB::table('local')->where('id', $id)->update([
+            'estado' => $nuevoEstado,
+        ]);
 
         return response()->json([
             'success' => true,
-            'message' => 'Estado del local actualizado.',
+            'message' => 'Estado del local actualizado correctamente.',
             'data' => DB::table('local')->where('id', $id)->first(),
         ]);
+    }
+
+    public function destroy(int $id): JsonResponse
+    {
+        $local = DB::table('local')->where('id', $id)->first();
+
+        if (!$local) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Local no encontrado.',
+            ], 404);
+        }
+
+        $bloqueo = $this->verificarAlmacenesActivos($id);
+
+        if ($bloqueo) {
+            return $bloqueo;
+        }
+
+        DB::table('local')->where('id', $id)->update([
+            'estado' => 0,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Local desactivado correctamente. No se eliminaron sus datos.',
+            'data' => DB::table('local')->where('id', $id)->first(),
+        ]);
+    }
+
+    private function verificarAlmacenesActivos(int $idLocal): ?JsonResponse
+    {
+        $tieneAlmacenesActivos = DB::table('almacenes')
+            ->where('id_local', $idLocal)
+            ->where('estado', 1)
+            ->exists();
+
+        if ($tieneAlmacenesActivos) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No se puede desactivar el local porque tiene almacenes activos. Desactive primero sus almacenes.',
+            ], 409);
+        }
+
+        return null;
     }
 }

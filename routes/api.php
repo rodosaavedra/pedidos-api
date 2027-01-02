@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\CategoriaController;
 use App\Http\Controllers\Api\MarcaController;
 use App\Http\Controllers\Api\PedidoController;
 use App\Http\Controllers\Api\ProductoController;
+use App\Http\Controllers\Api\Admin\ClienteAdminController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -134,4 +135,39 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
         ->only(['index', 'show', 'store']);
     Route::apiResource('ventas', VentaAdminController::class)
         ->only(['index', 'show', 'store']);
+
+    // Ventas
+    Route::prefix('ventas')->group(function () {
+        Route::get('/', [VentaAdminController::class, 'index']);
+
+        Route::post('/', [VentaAdminController::class, 'store']);
+
+        Route::get('/{venta}/cuenta-cobrar', [
+            VentaAdminController::class,
+            'cuentaCobrar'
+        ])->whereNumber('venta');
+
+        Route::get('/{venta}/pagos', [
+            VentaAdminController::class,
+            'pagos'
+        ])->whereNumber('venta');
+
+        Route::post('/{venta}/anular', [
+            VentaAdminController::class,
+            'anular'
+        ])->whereNumber('venta');
+
+        Route::get('/{venta}', [
+            VentaAdminController::class,
+            'show'
+        ])->whereNumber('venta');
+
+        Route::put('/{venta}', [
+            VentaAdminController::class,
+            'update'
+        ])->whereNumber('venta');
+    });    
+
+    Route::get('/clientes', [ClienteAdminController::class, 'index']);
+    Route::get('/clientes/{id}', [ClienteAdminController::class, 'show']);
 });
